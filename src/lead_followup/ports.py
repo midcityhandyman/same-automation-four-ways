@@ -7,6 +7,7 @@ demo never touch the network.
 
 from __future__ import annotations
 
+import http.client
 import json
 import urllib.error
 import urllib.request
@@ -98,12 +99,17 @@ class JsonWebhook:
         )
         try:
             with self.opener(request, timeout=self.timeout) as response:
-                return response.read().decode("utf-8", "replace")
+                try:
+                    return response.read().decode("utf-8", "replace")
+                except (OSError, http.client.HTTPException):
+                    # A 2xx status already arrived, so the request was accepted. Only the
+                    # reply body is lost, and raising a retry here would send it twice.
+                    return ""
         except urllib.error.HTTPError as exc:
             if exc.code == 429 or exc.code >= 500:
                 raise TransientError(f"HTTP {exc.code}") from exc
             raise PermanentError(f"HTTP {exc.code}") from exc
-        except (urllib.error.URLError, TimeoutError) as exc:
+        except (OSError, http.client.HTTPException) as exc:  # URLError and TimeoutError are OSErrors
             raise TransientError(f"network error: {exc}") from exc
 
 
